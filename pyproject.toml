@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bgp-route-policy-handoff-validator"
+version = "1.0.0"
+description = "Deterministic validator for safe BGP policy replacement, aggregation adjustment, RR restart and rollback."
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = []
+
+[project.scripts]
+bgp-handoff-validator = "bgp_handoff_validator.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["bgp_handoff_validator*"]
+
+[tool.unittest]
+start-dir = "tests"
+pattern = "test_*.py"
