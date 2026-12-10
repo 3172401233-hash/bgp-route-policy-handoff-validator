@@ -7,6 +7,7 @@ from typing import Any
 
 from .model import CheckResult
 from .topology import (
+    AGGREGATE_MEMBERS,
     CRITICAL_PREFIXES,
     NEW_DESTINATION_IPS,
     SAFE_IP,
@@ -55,11 +56,69 @@ def _unstable_safe_flows(sim: Simulation) -> list[dict[str, Any]]:
     return unstable
 
 
+def _aggregation_consistency(sim: Simulation) -> dict[str, Any]:
+    mismatches: list[dict[str, Any]] = []
+    comparisons = 0
+
+    for router_id, router in sim.routers.items():
+        if router_id == "U1":
+            continue
+        for aggregate_prefix, member_prefixes in AGGREGATE_MEMBERS.items():
+            aggregate_route = router.loc_rib.get(aggregate_prefix)
+            if aggregate_route is None:
+                mismatches.append({
+                    "router": router_id,
+                    "aggregatePrefix": aggregate_prefix,
+                    "reason": "aggregate-route-missing",
+                })
+                continue
+
+            for member_prefix in member_prefixes:
+                member_route = router.loc_rib.get(member_prefix)
+                comparisons += 1
+                if member_route is None:
+                    mismatches.append({
+                        "router": router_id,
+                        "aggregatePrefix": aggregate_prefix,
+                        "memberPrefix": member_prefix,
+                        "reason": "member-route-missing",
+                        "aggregateRoot": aggregate_route.root,
+                    })
+                    continue
+
+                if (
+                    aggregate_route.root != member_route.root
+                    or aggregate_route.next_hop != member_route.next_hop
+                    or aggregate_route.path != member_route.path
+                ):
+                    mismatches.append({
+                        "router": router_id,
+                        "aggregatePrefix": aggregate_prefix,
+                        "memberPrefix": member_prefix,
+                        "reason": "path-choice-diverged",
+                        "aggregate": {
+                            "root": aggregate_route.root,
+                            "nextHop": aggregate_route.next_hop,
+                            "path": list(aggregate_route.path),
+                            "policyGen": aggregate_route.policy_gen,
+                        },
+                        "member": {
+                            "root": member_route.root,
+                            "nextHop": member_route.next_hop,
+                            "path": list(member_route.path),
+                            "policyGen": member_route.policy_gen,
+                        },
+                    })
+
+    return {"comparisons": comparisons, "mismatches": mismatches}
+
+
 def build_checks(sim: Simulation, replay_stable: bool = True) -> list[CheckResult]:
     limits = sim.limits
     loops, holes = _final_path_sweep(sim)
     traffic = sim.traffic_summary()
     resources = sim.resource_summary()
+    aggregation_consistency = _aggregation_consistency(sim)
 
     resurrected: list[dict[str, Any]] = []
     for prefix in WITHDRAWN_PREFIXES:
@@ -109,12 +168,17 @@ def build_checks(sim: Simulation, replay_stable: bool = True) -> list[CheckResul
         CheckResult(
             "INV-1",
             "deterministic single best path per destination",
-            replay_stable and not any(len(router.loc_rib) != len(set(router.loc_rib))
-                                     for router in sim.routers.values()),
+            replay_stable
+            and all(
+                len(router.loc_rib) == len(set(router.loc_rib))
+                for router in sim.routers.values()
+            )
+            and not aggregation_consistency["mismatches"],
             {
                 "orderDependent": [],
                 "replayStable": replay_stable,
                 "finalSignature": sim.final_signature,
+                "aggregationConsistency": aggregation_consistency,
             },
         ),
         CheckResult(

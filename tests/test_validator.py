@@ -40,6 +40,11 @@ class SafeScenarioTests(unittest.TestCase):
         for check in self.report["checks"]:
             self.assertTrue(check["pass"], msg=f"{check['id']}: {check['details']}")
 
+    def test_aggregate_and_specific_paths_match(self) -> None:
+        consistency = self.checks["INV-1"]["details"]["aggregationConsistency"]
+        self.assertEqual(consistency["comparisons"], 40)
+        self.assertEqual(consistency["mismatches"], [])
+
     def test_traffic_count_and_zero_loss(self) -> None:
         traffic = self.report["traffic"]
         self.assertEqual(traffic["sent"], 5776)

@@ -174,7 +174,7 @@ The verifier fails `INV-8` if any high-water mark exceeds its cap.
 
 | ID | Invariant | Evidence |
 | --- | --- | --- |
-| INV-1 | Deterministic single best path | Replayed final RIB signature equal; no order-dependent candidate |
+| INV-1 | Deterministic single best path and aggregation consistency | Replayed final RIB signature equal; no order-dependent candidate; aggregate/member root, next hop and path match for all 40 router-member comparisons |
 | INV-2 | Loop-free forwarding | Final router/prefix sweep plus sampled loop packets |
 | INV-3 | No blackhole | Final sweep plus sampled blackhole/upstream-blackhole counters |
 | INV-4 | Withdrawn routes do not return | Resurrected Loc entries and rejected stale count |
